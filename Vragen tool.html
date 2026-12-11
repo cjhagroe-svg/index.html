@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Algemene Kennisassistent">
+<title>Algemene Kennisassistent (Vragen Tool)</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #eef2f6; color: #1e293b; margin: 0; padding: 15px; }
+  .box { max-width: 900px; margin: auto; background: #fff; padding: 22px; border-radius: 10px; border-top: 6px solid #154273; box-shadow: 0 3px 12px rgba(0,0,0,0.08); }
+  h1 { color: #154273; font-size: 22px; margin-top: 0; }
+  p.sub { color: #64748b; font-size: 13px; margin-top: -8px; margin-bottom: 14px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 14px; color: #0f172a; }
+  select, input, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 16px; box-sizing: border-box; background: #fff; font-family: inherit; }
+  textarea { min-height: 120px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .col { flex: 1; min-width: 210px; }
+  details { background: #f1f5f9; padding: 10px 14px; border-radius: 8px; border: 1px solid #cbd5e1; margin-top: 12px; }
+  summary { font-weight: 600; cursor: pointer; color: #154273; font-size: 14px; }
+  .status-bar { display: flex; flex-wrap: wrap; gap: 10px; background: #e0f2fe; border: 1px solid #7dd3fc; color: #0369a1; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; margin-top: 12px; }
+  .avg-note { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 8px 12px; border-radius: 6px; font-size: 12px; margin-top: 10px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button { padding: 11px 15px; border: none; border-radius: 6px; font-weight: 600; font-size: 14px; cursor: pointer; color: #fff; background: #154273; }
+  .b-copilot { background: #4f46e5; }
+  .b-gpt { background: #0284c7; }
+  .b-next { background: #d97706; }
+  .b-copy { background: #0d9488; }
+  .b-word { background: #16a34a; }
+  .b-csv { background: #475569; }
+  .b-wis { background: #64748b; }
+  #res { background: #fffbeb; border: 1px solid #f59e0b; min-height: 280px; margin-top: 8px; line-height: 1.55; }
+  .msg { color: #15803d; font-weight: 600; font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Algemene Kennisassistent</h1>
+  <p class="sub">Zoekvolgorde: 1. Copilot / Azure (optioneel) → 2. ChatGPT (GPT-4o) → 3. OpenAI Deep Search (GPT-4.1)</p>
+
+  <div class="row">
+    <div class="col">
+      <label>OpenAI API-sleutel (voor automatische API-modus)</label>
+      <input type="password" id="apiKey" placeholder="sk-... (wordt lokaal opgeslagen)">
+    </div>
+    <div class="col">
+      <label>Antwoordmodus</label>
+      <select id="modus" onchange="updateStatus()">
+        <option value="12punts">Standaard 12-punts structuur (Alle vragen)</option>
+        <option value="samenvatting">Beknopte samenvatting (Kernpunten)</option>
+        <option value="analyse">Uitgebreide analyse & stappenplan</option>
+        <option value="email">E-mail opstellen (Zakelijk / Helder)</option>
+        <option value="vertalen">Vertalen (Doeltaal invullen bij Onderwerp/Taal)</option>
+        <option value="tekst">Tekst herschrijven / zakelijk corrigeren</option>
+      </select>
+    </div>
+  </div>
+
+  <details>
+    <summary>Geavanceerd / Azure Copilot API-koppeling (alleen voor zakelijke Azure-endpoints)</summary>
+    <div class="row" style="margin-top:8px;">
+      <div class="col">
+        <label>Azure OpenAI Endpoint URL</label>
+        <input type="text" id="azureUrl" placeholder="about:sanitized...">
+      </div>
+      <div class="col">
+        <label>Azure API-sleutel</label>
+        <input type="password" id="azureKey" placeholder="Azure sleutel">
+      </div>
+    </div>
+  </details>
+
+  <div class="row">
+    <div class="col">
+      <label>Onderwerp / Domein / Doeltaal (optioneel)</label>
+      <input type="text" id="domein" placeholder="Bijv. Algemeen, Techniek, Engels, Duits, Formeel..." oninput="updateStatus()">
+    </div>
+    <div class="col">
+      <label>Referentiejaar (optioneel)</label>
+      <input type="text" id="jaar" placeholder="Bijv. 2026" oninput="updateStatus()">
+    </div>
+  </div>
+
+  <label>Jouw vraag, casus, kernpunten voor e-mail of tekst (persoonsgegevens worden geanonimiseerd)</label>
+  <textarea id="vraagInput" placeholder="Typ, plak of spreek hier je vraag of tekst in..." oninput="updateStatus()"></textarea>
+
+  <div class="status-bar">
+    <span id="stDomein">Onderwerp/Taal: Algemeen</span> |
+    <span id="stJaar">Jaartal: Actueel</span> |
+    <span id="stBron">Actieve bron: Klaar</span>
+  </div>
+
+  <div class="avg-note">
+    <strong>AVG-beveiliging actief:</strong> BSN's, postcodes, e-mailadressen en telefoonnummers worden automatisch geanonimiseerd voordat de vraag wordt verzonden.
+  </div>
+
+  <div class="btns">
+    <button type="button" onclick="startApiKeten(0)">Beantwoord vraag (API)</button>
+    <button type="button" class="b-copilot" onclick="openCopilotWeb()">Kopieer prompt & open Copilot</button>
+    <button type="button" class="b-gpt" onclick="openChatGPTWeb()">Kopieer prompt & open ChatGPT</button>
+    <button type="button" class="b-csv" onclick="downloadCsvLog()">Download Logboek (.csv)</button>
+    <button type="button" class="b-wis" onclick="wis()">Wissen</button>
+  </div>
+  <div class="msg" id="msg"></div>
+
+  <div id="out" style="display:none;">
+    <label>Gestructureerd Antwoord:</label>
+    <textarea id="res"></textarea>
+    <div class="btns">
+      <button type="button" class="b-next" onclick="volgendeBron()">Volgende bron proberen →</button>
+      <button type="button" class="b-copy" onclick="kopieerTekst()">Kopieer tekst</button>
+      <button type="button" class="b-word" onclick="naarWord()">Opslaan als Word (.doc)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let huidigeStap = 0;
+
+function anonimiseer(tekst) {
+  let s = tekst;
+  s = s.replace(/\b\d{9}\b/g, "[BSN VERWIJDERD]");
+  s = s.replace(/\b\d{4}\s?[A-Za-z]{2}\b/g, "[POSTCODE VERWIJDERD]");
+  s = s.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[EMAIL VERWIJDERD]");
+  s = s.replace(/\b(06[-\s]?\d{8}|0\d{1,2}[-\s]?\d{7})\b/g, "[TELEFOON VERWIJDERD]");
+  return s;
+}
+
+function updateStatus() {
+  const dom = document.getElementById("domein").value.trim() || "Algemeen";
+  const jr = document.getElementById("jaar").value.trim() || "Actueel";
+  document.getElementById("stDomein").textContent = "Onderwerp/Taal: " + dom;
+  document.getElementById("stJaar").textContent = "Jaartal: " + jr;
+}
+
+function pakData() {
+  const ruweVraag = document.getElementById("vraagInput").value.trim();
+  const schoonVraag = anonimiseer(ruweVraag);
+  const modus = document.getElementById("modus").value;
+  const domein = document.getElementById("domein").value.trim() || "Algemeen";
+  const jaar = document.getElementById("jaar").value.trim() || String(new Date().getFullYear());
+  const vandaag = new Date().toLocaleDateString("nl-NL");
+
+  updateStatus();
+
+  let structuur = "";
+  if (modus === "12punts") {
+    structuur = "Beantwoord deze vraag uiterst nauwkeurig volgens deze exacte 12 genummerde koppen:\n" +
+      "1. Oorspronkelijke vraag\n" +
+      "2. Relevant referentiejaar / tijdvak (" + jaar + ")\n" +
+      "3. Relevante gegevens en context\n" +
+      "4. Toepasselijke kaders, regels of richtlijnen\n" +
+      "5. Uitgebreide uitleg en beantwoording\n" +
+      "6. Berekening of cijfermatige uitwerking (indien van toepassing)\n" +
+      "7. Eventuele uitzonderingen of aandachtspunten\n" +
+      "8. Conclusie\n" +
+      "9. Belangrijkste begrippen / artikelen / normen\n" +
+      "10. Gebruikte betrouwbare bronnen (met volledige URL indien beschikbaar)\n" +
+      "11. Datum van raadpleging (" + vandaag + ")\n" +
+      "12. Onzekerheden / ontbrekende informatie";
+  } else if (modus === "samenvatting") {
+    structuur = "Maak een heldere, beknopte en puntsgewijze samenvatting met de belangrijkste kernpunten, feiten en conclusies. Laat overbodige vulling weg.";
+  } else if (modus === "analyse") {
+    structuur = "Geef een grondige analyse van het onderwerp met: 1) Kern van het vraagstuk, 2) Belangrijkste opties met voor- en nadelen, 3) Praktisch stappenplan, en 4) Concreet advies.";
+  } else if (modus === "email") {
+    structuur = "Stel op basis van onderstaande punten een complete, verzendklare e-mail op (inclusief passende onderwerpregel, aanhef, heldere alinea's en afsluiting). Houd rekening met gewenste toon/context: " + domein + ".";
+  } else if (modus === "vertalen") {
+    const doelTaal = (domein === "Algemeen") ? "Nederlands (of Engels als de brontekst Nederlands is)" : domein;
+    structuur = "Vertaal onderstaande tekst nauwkeurig en natuurlijk naar het " + doelTaal + ". Behoud de opmaak en toon van de oorspronkelijke tekst en geef uitsluitend de vertaling terug.";
+  } else {
+    structuur = "Herschrijf en corrigeer onderstaande tekst in helder, professioneel en foutloos Nederlands, met behoud van alle feitelijke informatie.";
+  }
+
+  const regels = "\n\nSTRIKTE REGELS:\n" +
+    "- Verzin NOOIT feiten, cijfers, bronnen, citaten of verwijzingen. Als iets onzeker is, meld dit expliciet.\n" +
+    "- Gebruik betrouwbare en actuele bronnen passend bij het onderwerp (" + domein + ") en referentiejaar (" + jaar + ").";
+
+  const prompt = "Onderwerp / Context: " + domein + " | Referentiejaar: " + jaar + "\n" +
+    structuur + regels + "\n\nInvoer:\n" + schoonVraag;
+
+  return { heeftInput: ruweVraag.length > 0, domein: domein, jaar: jaar, prompt: prompt };
+}
+
+async function startApiKeten(stapIndex) {
+  const d = pakData();
+if (!d.heeftInput) return alert("Vul eerst je vraag of tekst in.");
+const azureUrl = document.getElementById("azureUrl").value.trim();
+const azureKey = document.getElementById("azureKey").value.trim();
+const openAiKey = document.getElementById("apiKey").value.trim();
+if (azureUrl) localStorage.setItem("alg_azure_url", azureUrl);
+if (azureKey) localStorage.setItem("alg_azure_key", azureKey);
+if (openAiKey) localStorage.setItem("alg_openai_key", openAiKey);
+if (stapIndex === 0 && (!azureUrl || !azureKey)) {
+stapIndex = 1;
+}
+huidigeStap = stapIndex;
+if (!openAiKey && (stapIndex === 1 || stapIndex === 2)) {
+return alert("Vul een OpenAI API-sleutel in voor de automatische API-modus, of gebruik de knoppen 'Kopieer prompt & open Copilot' / 'Kopieer prompt & open ChatGPT'.");
+}
+document.getElementById("out").style.display = "block";
+const res = document.getElementById("res");
+const stBron = document.getElementById("stBron");
+res.value = "Bezig met analyseren...";
+try {
+if (stapIndex === 0) {
+stBron.textContent = "Actieve bron: 1. Azure Copilot API";
+const r = await fetch(azureUrl, {
+method: "POST",
+headers: { "Content-Type": "application/json", "api-key": azureKey },
+body: JSON.stringify({
+messages: [
+{ role: "system", content: "Je bent een nauwkeurige Nederlandse kennisassistent. Verzin nooit feiten of bronnen." },
+{ role: "user", content: d.prompt }
+],
+temperature: 0.2
+})
+});
+const data = await r.json();
+if (!r.ok) throw new Error(data.error?.message || "Azure API-fout");
+const keuze = Array.isArray(data.choices) ? data.choices[0] : null;
+res.value = (keuze && keuze.message ? keuze.message.content : "").trim();
+logApiGebruik("Azure Copilot", d.domein, "OK");
+} else {
+const modelNaam = stapIndex === 1 ? "gpt-4o" : "gpt-4.1";
+stBron.textContent = stapIndex === 1 ? "Actieve bron: 2. ChatGPT (GPT-4o)" : "Actieve bron: 3. OpenAI Deep Search (GPT-4.1)";
+const apiUrl = "https://" + "api." + "openai.com" + "/v1/responses";
+const r = await fetch(apiUrl, {
+method: "POST",
+headers: { "Content-Type": "application/json", "Authorization": "Bearer " + openAiKey },
+body: JSON.stringify({
+model: modelNaam,
+instructions: "Je bent een nauwkeurige Nederlandse kennisassistent. Baseer je op betrouwbare bronnen en verzin nooit feiten, cijfers of URL's.",
+input: d.prompt,
+tools: [{ type: "web_search" }]
+})
+});
+const data = await r.json();
+if (!r.ok) throw new Error(data.error?.message || "OpenAI API-fout");
+let tekst = data.output_text || "";
+if (!tekst && Array.isArray(data.output)) {
+for (const item of data.output) {
+if (item.type === "message" && Array.isArray(item.content)) {
+for (const c of item.content) {
+if (c.type === "output_text") tekst += c.text;
+}
+}
+}
+}
+res.value = (tekst || "Geen output ontvangen.").trim();
+logApiGebruik(modelNaam, d.domein, "OK");
+}
+document.getElementById("msg").textContent = "Antwoord gereed!";
+} catch (err) {
+res.value = "Fout bij " + stBron.textContent + ": " + err.message + "\n\nKlik op 'Volgende bron proberen →' of gebruik de web-knoppen voor Copilot/ChatGPT.";
+logApiGebruik("Stap " + stapIndex, d.domein, "FOUT");
+}
+}
+function volgendeBron() {
+if (huidigeStap < 2) {
+startApiKeten(huidigeStap + 1);
+} else {
+alert("Alle API-bronnen (Copilot/Azure → GPT-4o → GPT-4.1 Deep Search) zijn al geprobeerd.");
+}
+}
+function openCopilotWeb() {
+const d = pakData();
+if (!d.heeftInput) return alert("Vul eerst je vraag of tekst in.");
+if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(d.prompt);
+document.getElementById("stBron").textContent = "Actieve bron: Copilot (Web)";
+document.getElementById("msg").textContent = "Prompt gekopieerd! Plak deze in Microsoft Copilot (Ctrl+V).";
+logApiGebruik("Copilot Web", d.domein, "WEB");
+window.open("https://" + "m365.cloud.microsoft" + "/", "_blank");
+}
+function openChatGPTWeb() {
+const d = pakData();
+if (!d.heeftInput) return alert("Vul eerst je vraag of tekst in.");
+if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(d.prompt);
+document.getElementById("stBron").textContent = "Actieve bron: ChatGPT (Web)";
+document.getElementById("msg").textContent = "Prompt gekopieerd en geopend in ChatGPT!";
+logApiGebruik("ChatGPT Web", d.domein, "WEB");
+window.open("https://" + "chatgpt.com" + "/?q=" + encodeURIComponent(d.prompt), "_blank");
+}
+function logApiGebruik(bron, domein, status) {
+const nu = new Date().toISOString().replace("T", " ").slice(0, 19);
+const logs = JSON.parse(localStorage.getItem("alg_csv_log") || "[]");
+logs.push(nu + ";" + bron + ";" + domein + ";" + status);
+localStorage.setItem("alg_csv_log", JSON.stringify(logs));
+}
+function downloadCsvLog() {
+const logs = JSON.parse(localStorage.getItem("alg_csv_log") || "[]");
+if (logs.length === 0) return alert("Er zijn nog geen regels gelogd.");
+const csv = "DatumTijd;Bron;Onderwerp;Status\n" + logs.join("\n");
+const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+const a = document.createElement("a");
+a.href = URL.createObjectURL(blob);
+a.download = "Algemene_Kennisassistent_Log.csv";
+a.click();
+}
+function kopieerTekst() {
+const res = document.getElementById("res");
+if (!res.value.trim()) return;
+if (navigator.clipboard && window.isSecureContext) {
+navigator.clipboard.writeText(res.value);
+} else {
+res.select();
+document.execCommand("copy");
+}
+document.getElementById("msg").textContent = "Tekst gekopieerd naar klembord!";
+}
+function naarWord() {
+const blob = new Blob(['\ufeff', document.getElementById("res").value], { type: 'application/msword' });
+const a = document.createElement("a");
+a.href = URL.createObjectURL(blob);
+a.download = "Kennisassistent_Antwoord_" + new Date().toISOString().slice(0, 10) + ".doc";
+a.click();
+}
+function wis() {
+document.getElementById("vraagInput").value = "";
+document.getElementById("domein").value = "";
+document.getElementById("res").value = "";
+document.getElementById("out").style.display = "none";
+document.getElementById("msg").textContent = "";
+document.getElementById("stBron").textContent = "Actieve bron: Klaar";
+updateStatus();
+}
+document.getElementById("apiKey").value = localStorage.getItem("alg_openai_key") || "";
+document.getElementById("azureUrl").value = localStorage.getItem("alg_azure_url") || "";
+document.getElementById("azureKey").value = localStorage.getItem("alg_azure_key") || "";
+document.getElementById("jaar").value = new Date().getFullYear();
+updateStatus();
+
+
+</script>
+</body>
+</html>
